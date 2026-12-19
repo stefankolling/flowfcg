@@ -1,5 +1,9 @@
 # Third-party notices and credits
 
+FlowFcg's own code is under the MIT licence in `LICENSE`. That licence does not cover the
+data in `data/` and `space/examples/` (see `data/README.md`), nor the parts below, which
+remain under their authors' licences.
+
 ## Zero to Mastery: Learn PyTorch for Deep Learning (Daniel Bourke)
 
 The structure of the `modules/` package and parts of its code are adapted from the
