@@ -1,0 +1,10 @@
+# Tested with Python 3.13 on macOS (CPU). Python 3.10-3.13 should work.
+# On Google Colab the preinstalled packages are enough; the notebook installs only pypdf.
+torch==2.8.0
+torchvision==0.23.0
+numpy==2.5.5
+pillow==11.3.0          # the JPEG re-encoding in preprocess.py reproduces the dataset with this version
+scipy==1.18.1
+scikit-learn==1.10.0
+pypdf==7.4.2            # step 1 (preprocess.py) only
+pytest==9.2.0           # tests only

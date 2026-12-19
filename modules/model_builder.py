@@ -1,143 +1,128 @@
+"""The convolutional networks used in FlowFcg, and the image transform they expect.
+
+FcgCnn is the deployed model. Its layout (two convolution + max-pooling blocks, then a
+128-unit dense layer) follows the CNN taught in the course "Deep Learning A-Z" by Kirill
+Eremenko and Hadelin de Ponteves (SuperDataScience), rewritten here in PyTorch.
+
+TinyVGG is the CNN Explainer architecture (Wang et al., 2020,
+https://poloclub.github.io/cnn-explainer/) as implemented in Daniel Bourke's
+"Zero to Mastery: Learn PyTorch for Deep Learning" course (MIT licence; see
+THIRD_PARTY_NOTICES.md). It is kept as a comparison model for cross-validation.
+
+Both networks take 3-channel images of IMAGE_SIZE x IMAGE_SIZE pixels and return one
+logit per genotype class (FF, VF, VV).
+
+Note: hub/Space deployments import this file on its own, so it must not import anything
+from the rest of the package. space/model_builder.py is a byte-for-byte copy
+(tests/test_flowfcg.py checks this).
 """
-Contains PyTorch model code to instantiate various CNN models
-"""
+
 import torch
 from torch import nn
-import torchvision
 from torchvision import transforms
 
-RESIZE_DIM = (64,64)
+IMAGE_SIZE = 64  # pixels per side after resizing; chosen in the 2025 Colab experiments
 
-class TinyVGG(nn.Module):
-  """Creates the TinyVGG architecture.
 
-  Replicates the TinyVGG architecture from the CNN explainer website in PyTorch.
-  See the original architecture here: https://poloclub.github.io/cnn-explainer/
+def default_transform(image_size: int = IMAGE_SIZE) -> transforms.Compose:
+    """Resize to image_size x image_size and convert to a float tensor in [0, 1].
 
-  Args:
-    input_shape: An integer indicating number of input channels.
-    hidden_units: An integer indicating number of hidden units between layers.
-    output_shape: An integer indicating number of output units.
-  """
-  def __init__(self, input_shape: int, hidden_units: int, output_shape: int) -> None:
-      super().__init__() # immediately call __init__() of super class
-      self.conv_block_1 = nn.Sequential(
-          nn.Conv2d(in_channels=input_shape,
-                    out_channels=hidden_units,
-                    kernel_size=3,
-                    stride=1,
-                    padding=0),
-          nn.ReLU(),
-          nn.Conv2d(in_channels=hidden_units,
-                    out_channels=hidden_units,
-                    kernel_size=3,
-                    stride=1,
-                    padding=0),
-          nn.ReLU(),
-          nn.MaxPool2d(kernel_size=2,
-                        stride=2)
-      )
-      self.conv_block_2 = nn.Sequential(
-          nn.Conv2d(hidden_units, hidden_units, kernel_size=3, padding=0),
-          nn.ReLU(),
-          nn.Conv2d(hidden_units, hidden_units, kernel_size=3, padding=0),
-          nn.ReLU(),
-          nn.MaxPool2d(2)
-      )
-      self.classifier = nn.Sequential(
-          nn.Flatten(),
-          nn.LazyLinear(out_features=output_shape) # nn.LazyLinear() automatically infers in_features from input shape of the tensor coming from the previous layer; other than that identical to nn.Linear()
-      )
+    No normalisation or augmentation: the density plots share one colour scale, and
+    the deployed model was trained on exactly this transform.
+    """
+    return transforms.Compose([
+        transforms.Resize((image_size, image_size)),
+        transforms.ToTensor(),  # also scales 0..255 to 0..1
+    ])
 
-  def forward(self, x: torch.Tensor):
-      return self.classifier(self.conv_block_2(self.conv_block_1(x))) # <- leverage the benefits of operator fusion
 
-  def transforms(self):
-      # Create manual transforms
-      manual_transforms = transforms.Compose([
-        transforms.Resize(RESIZE_DIM),
-        transforms.ToTensor()  # this also automatically normalises RGB values from range 0..255 to 0..1
-      ])
-      return manual_transforms
+def _flattened_size(features: nn.Module, in_channels: int, image_size: int) -> int:
+    """Number of values the convolutional part outputs for one image."""
+    with torch.no_grad():
+        return features(torch.zeros(1, in_channels, image_size, image_size)).numel()
+
 
 class FcgCnn(nn.Module):
-  """Creates the FCG-CNN architecture.
+    """Small CNN: [conv 3x3 -> ReLU -> max-pool 2x2] x 2 -> dense 128 -> output.
 
-  Replicates the FCG-CNN architecture from the Udemy course by Kyrill Emerenko.
-  Args:
-    input_shape: An integer indicating number of input channels.
-    hidden_units: An integer indicating number of hidden units between layers.
-    output_shape: An integer indicating number of output units.
-  """
-  def __init__(self, input_shape: int, hidden_units: int, output_shape: int) -> None:
-      super().__init__() # immediately call __init__() of super class
-      self.conv_block_1 = nn.Sequential(
-          nn.Conv2d(in_channels=input_shape,
-                    out_channels=hidden_units,
-                    kernel_size=3,
-                    stride=1,
-                    padding=0),
-          nn.ReLU(),
-          nn.MaxPool2d(kernel_size=2,
-                        stride=2),
-          nn.Conv2d(in_channels=hidden_units,
-                    out_channels=hidden_units,
-                    kernel_size=3,
-                    stride=1,
-                    padding=0),
-          nn.ReLU(),
-          nn.MaxPool2d(kernel_size=2,
-                        stride=2)
-      )
+    Args:
+        input_shape: number of input colour channels (3 for RGB).
+        hidden_units: number of filters in each convolutional layer.
+        output_shape: number of classes.
+        image_size: side length of the (square) input images.
 
-      self.classifier = nn.Sequential(
-          nn.Flatten(),
-          nn.LazyLinear(out_features=128),
-          nn.ReLU(),
-          nn.Linear(in_features=128,
-                    out_features=output_shape)
-      )
+    The layer names and order match the model trained in 2025, so its saved
+    state_dict (space/model-fcgcnn.pth) loads unchanged.
+    """
 
-  def forward(self, x: torch.Tensor):
-      return self.classifier(self.conv_block_1(x)) # <- leverage the benefits of operator fusion
+    def __init__(self, input_shape: int = 3, hidden_units: int = 10,
+                 output_shape: int = 3, image_size: int = IMAGE_SIZE) -> None:
+        super().__init__()
+        self.conv_block_1 = nn.Sequential(
+            nn.Conv2d(input_shape, hidden_units, kernel_size=3, stride=1, padding=0),
+            nn.ReLU(),
+            nn.MaxPool2d(kernel_size=2, stride=2),
+            nn.Conv2d(hidden_units, hidden_units, kernel_size=3, stride=1, padding=0),
+            nn.ReLU(),
+            nn.MaxPool2d(kernel_size=2, stride=2),
+        )
+        self.classifier = nn.Sequential(
+            nn.Flatten(),
+            nn.Linear(_flattened_size(self.conv_block_1, input_shape, image_size), 128),
+            nn.ReLU(),
+            nn.Linear(128, output_shape),
+        )
 
-  def transforms(self):
-      # Create manual transforms
-      manual_transforms = transforms.Compose([
-        transforms.Resize(RESIZE_DIM),
-        transforms.ToTensor()  # this also automatically normalises RGB values from range 0..255 to 0..1
-      ])
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.classifier(self.conv_block_1(x))
 
-      return manual_transforms
 
-class PretrainedCNN():
-  weights = None
-  model = None
+class TinyVGG(nn.Module):
+    """TinyVGG: [conv 3x3 -> ReLU -> conv 3x3 -> ReLU -> max-pool 2x2] x 2 -> output.
 
-  def __init__(self, model: str, output_shape: int):
+    Adapted from the Zero to Mastery PyTorch course (Daniel Bourke, MIT licence).
 
-    match model:
-      case "vgg16":
-        self.weights =  torchvision.models.VGG16_Weights.DEFAULT #torchvision.models.EfficientNet_B0_Weights.DEFAULT # .DEFAULT = best available weights from pretraining on ImageNet
-        self.model = torchvision.models.vgg16(weights=self.weights)
-      case "efficientnet_b0":
-        self.weights =  torchvision.models.EfficientNet_B0_Weights.DEFAULT # .DEFAULT = best available weights from pretraining on ImageNet
-        self.model = torchvision.models.efficientnet_b0(weights=self.weights)
-      case "mobilenet_v2":
-        self.weights = torchvision.models.MobileNet_V2_Weights.DEFAULT
-        self.model = torchvision.models.mobilenet_v2(weights=self.weights)
-      case _:
-        print("[Info] No corresponding model found.")
+    Args:
+        input_shape: number of input colour channels (3 for RGB).
+        hidden_units: number of filters in each convolutional layer.
+        output_shape: number of classes.
+        image_size: side length of the (square) input images.
+    """
 
-    # Freezing all layers (so that these parameters will not be trained anymore)
-    for param in self.model.features.parameters():
-      param.requires_grad = False
+    def __init__(self, input_shape: int = 3, hidden_units: int = 32,
+                 output_shape: int = 3, image_size: int = IMAGE_SIZE) -> None:
+        super().__init__()
+        self.conv_block_1 = nn.Sequential(
+            nn.Conv2d(input_shape, hidden_units, kernel_size=3, stride=1, padding=0),
+            nn.ReLU(),
+            nn.Conv2d(hidden_units, hidden_units, kernel_size=3, stride=1, padding=0),
+            nn.ReLU(),
+            nn.MaxPool2d(kernel_size=2, stride=2),
+        )
+        self.conv_block_2 = nn.Sequential(
+            nn.Conv2d(hidden_units, hidden_units, kernel_size=3, padding=0),
+            nn.ReLU(),
+            nn.Conv2d(hidden_units, hidden_units, kernel_size=3, padding=0),
+            nn.ReLU(),
+            nn.MaxPool2d(2),
+        )
+        features = nn.Sequential(self.conv_block_1, self.conv_block_2)
+        self.classifier = nn.Sequential(
+            nn.Flatten(),
+            nn.Linear(_flattened_size(features, input_shape, image_size), output_shape),
+        )
 
-    # Recreate the same classifier layer with 3 output classes (this will be trainable) for all models above and set it to the target device
-    self.model.classifier = nn.Sequential(
-        nn.Dropout(p=0.2, inplace=True),
-        nn.LazyLinear(out_features=output_shape, # same number of output units as our number of classes
-                        bias=True))
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.classifier(self.conv_block_2(self.conv_block_1(x)))
 
-  def transforms(self):
-	  return self.weights.transforms()
+
+MODELS = {"fcgcnn": FcgCnn, "tinyvgg": TinyVGG}
+DEFAULT_HIDDEN_UNITS = {"fcgcnn": 10, "tinyvgg": 32}  # the values used in the 2025 notebook
+
+
+def create_model(name: str, num_classes: int = 3, hidden_units: int | None = None) -> nn.Module:
+    """Build a model by name ("fcgcnn" or "tinyvgg")."""
+    if name not in MODELS:
+        raise ValueError(f"Unknown model {name!r}; choose one of {sorted(MODELS)}")
+    units = DEFAULT_HIDDEN_UNITS[name] if hidden_units is None else hidden_units
+    return MODELS[name](input_shape=3, hidden_units=units, output_shape=num_classes)

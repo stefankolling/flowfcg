@@ -1,214 +1,121 @@
-"""
-Contains functionality for creating PyTorch DataLoaders for
-image classification data.
+"""Load the FlowFcg dataset as PyTorch datasets and dataloaders.
+
+The dataset is two files in data/:
+
+- fcg-ff-vf-vv.zip  one density plot per subject (87 images), stored as
+                    fcg-ff-vf-vv/images/<genotype>/<subject>-<timepoint>-<genotype>.jpg
+- metadata.csv      one row per image: image, subject, group, timepoint, genotype, split
+
+group is H (healthy donor) or P (FIRE-6 patient); timepoint is the therapy cycle at
+which the sample was drawn (C1 = baseline); split is the fixed patient-level train/test
+assignment made before any training. Subject codes are pseudonyms.
 """
 
-import os
-import requests
+import csv
 import zipfile
-import pathlib
-
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Tuple
 
-from torchvision import datasets, transforms
-from torch.utils.data import DataLoader, Dataset, random_split
+import torch
+from PIL import Image
+from torch.utils.data import DataLoader, Dataset
+from torchvision import transforms
 
-NUM_WORKERS = os.cpu_count()
-DATA_PATH = "data"
-DATASET_NAME = "fcg-ff-vf-vv"
-EXTERNAL_DATASET_URL = "https://github.com/stefankolling/flowfcg/raw/refs/heads/main/data/fcg-ff-vf-vv.zip" # this code was written before we decided to clone th whole repository into the local workspace; now we could simply unzip the dataset already present locally
+REPO_ROOT = Path(__file__).resolve().parent.parent
+ARCHIVE = REPO_ROOT / "data" / "fcg-ff-vf-vv.zip"
+METADATA = REPO_ROOT / "data" / "metadata.csv"
+DATA_DIR = REPO_ROOT / "data" / "fcg-ff-vf-vv"
 
-def load_data(dataset_name: str=DATASET_NAME,
-              external_source: str=EXTERNAL_DATASET_URL,
-              data_path=DATA_PATH
-              ):
-  """Loads a dataset consisting of train and test data from an external sourc
+# Alphabetical, like torchvision's ImageFolder: the order the deployed model was trained with.
+CLASS_NAMES = ["FF", "VF", "VV"]
+SPLITS = {"train", "test"}
+GROUPS = {"H", "P"}
 
-  Takes in a training directory and testing directory path and turns
-  them into PyTorch Datasets and then into PyTorch DataLoaders.
 
-  Args:
-    dataset_name: String literal to be used as name of dataset to be loaded
-    external_source: URL to an external source with dataset as zip file (e.g. GitHub link)
-    data_path: String literal to be used as local path for the dataset
+@dataclass(frozen=True)
+class Sample:
+    """One image and what is known about it."""
+    image: Path
+    subject: str
+    group: str
+    timepoint: str
+    genotype: str
+    split: str
 
-  Returns:
-    dataset_path: pathlib.Path object to dataset path
-  """
+    @property
+    def label(self) -> int:
+        return CLASS_NAMES.index(self.genotype)
 
-  # Setup path to data folder
-  data_path = Path(data_path + "/")
-  dataset_path = data_path / dataset_name
 
-  # If the dataset folder doesn't exist, download it and prepare it...
-  if dataset_path.is_dir():
-      print(f"{dataset_path} directory already exists.")
-  else:
-      print(f"Did not find {dataset_path} directory, creating one...", end="")
-      dataset_path.mkdir(parents=True, exist_ok=True)
-      print("done")
+def extract_archive(archive: Path = ARCHIVE, data_dir: Path = DATA_DIR) -> Path:
+    """Unzip the image archive next to it, once. Returns the dataset folder."""
+    if not (data_dir / "images").is_dir():
+        print(f"[INFO] Extracting {archive.name} to {data_dir} ...")
+        with zipfile.ZipFile(archive) as zf:
+            zf.extractall(data_dir.parent)
+    return data_dir
 
-  # Download data
-  with open(data_path / (dataset_name + ".zip"), "wb") as f:
-      request = requests.get(external_source)
-      print("Downloading dataset from external source...", end="")
-      f.write(request.content)
-      print("done")
 
-  # Unzip external dataset
-  with zipfile.ZipFile(data_path / (dataset_name + ".zip"), "r") as zip_ref:
-      print("Unzipping dataset...", end="")
-      zip_ref.extractall(dataset_path)
-      print("done")
+def read_metadata(metadata: Path = METADATA, data_dir: Path = DATA_DIR) -> list[Sample]:
+    """Read metadata.csv and check every row before anything trains on it."""
+    samples = []
+    with open(metadata, newline="") as fh:
+        for line, row in enumerate(csv.DictReader(fh), start=2):
+            sample = Sample(image=data_dir / row["image"], subject=row["subject"],
+                            group=row["group"], timepoint=row["timepoint"],
+                            genotype=row["genotype"], split=row["split"])
+            problems = []
+            if sample.genotype not in CLASS_NAMES:
+                problems.append(f"genotype {sample.genotype!r}")
+            if sample.split not in SPLITS:
+                problems.append(f"split {sample.split!r}")
+            if sample.group not in GROUPS:
+                problems.append(f"group {sample.group!r}")
+            if not sample.image.is_file():
+                problems.append(f"missing file {sample.image}")
+            if problems:
+                raise ValueError(f"{metadata}, line {line}: " + "; ".join(problems))
+            samples.append(sample)
 
-  # Cleaning up by removing zip file
-  print("Cleaning up temporary zip file...", end="")
-  os.remove(data_path / (dataset_name + ".zip"))
-  print("done")
-  print(f"Dataset {dataset_name} can now be found at '{str(dataset_path)}.'")
+    # A subject must never sit on both sides of the split.
+    split_of: dict[str, str] = {}
+    for s in samples:
+        if split_of.setdefault(s.subject, s.split) != s.split:
+            raise ValueError(f"Subject {s.subject} appears in both train and test")
+    return samples
 
-  return dataset_path
 
-class MyDataset(Dataset):
-  """MyDataset extends torch.utils.data.Dataset to allow applying transforms to a subset after the dataset
-     has already been created. For example, this is useful if you first want to create a complete dataset without applying transforms,
-     then split it into train and test (sub-)datasets and eventually apply different transforms to the subset
-  """
-  def __init__(self, subset, transform=None):
-      super().__init__()
-      self.subset = subset      
-      self.transform = transform
+def load_samples(split: str | None = None) -> list[Sample]:
+    """Extract the archive if needed and return all samples, or one split's."""
+    extract_archive()
+    samples = read_metadata()
+    return samples if split is None else [s for s in samples if s.split == split]
 
-  def __getitem__(self, index):
-      x, y = self.subset[index]
-      if self.transform:  # If a transform is set, it will be applied to the element before returning it
-          x = self.transform(x)
-      return x, y
 
-  def __len__(self):
-      return len(self.subset)
+class FcgDataset(Dataset):
+    """Images and integer genotype labels for a list of samples."""
 
-def train_test_split_create_dataloaders(dataset_path: str,
-                     train_ratio: float,
-                     train_transform: transforms.Compose,
-                     test_transform: transforms.Compose,
-                     batch_size: int,
-                     num_workers: int=NUM_WORKERS):
-  """Splits dataset into train and test set according to given ratio
+    def __init__(self, samples: list[Sample], transform: transforms.Compose) -> None:
+        self.samples = list(samples)
+        self.transform = transform
 
-  Takes in a dataset path and a train or test ratio and splits the dataset into train and test set.
+    def __len__(self) -> int:
+        return len(self.samples)
 
-  Args:
-    dataset_path: pathlib.Path object
-    train_ratio: float in the range of 0.0 to 1.0
-    train_transform: torchvision transforms to perform on testing data.
-    test_transform: torchvision transforms to perform on testing data.
-    batch_size: Number of samples per batch in each of the DataLoaders.
-    num_workers: An integer for number of workers per DataLoader.
+    def __getitem__(self, index: int) -> tuple[torch.Tensor, int]:
+        sample = self.samples[index]
+        with Image.open(sample.image) as img:
+            # convert("RGB") as ImageFolder does: also accepts greyscale or RGBA input
+            return self.transform(img.convert("RGB")), sample.label
 
-  Returns:
-    A tuple of (train_dataloader, test_dataloader, class_names).
-    Where class_names is a list of the target classes.
-    Example usage:
-      train_dataloader, test_dataloader, class_names = \
-        = train_test_split_create_dataloaders(dataset_path=path/to/dir,
-                             train_transform=some_transform,
-                             test_transform=some_transform,
-                             batch_size=32,
-                             num_workers=4)
-  """
 
-  # Use ImageFolder to create the dataset
-  dataset = datasets.ImageFolder(dataset_path)
+def make_dataloader(samples: list[Sample], transform: transforms.Compose,
+                    batch_size: int, shuffle: bool, seed: int = 0) -> DataLoader:
+    """A DataLoader whose shuffling order is fixed by seed.
 
-  # Get class names
-  class_names = dataset.classes
-
-  # Split dataset
-  assert train_ratio > 0.0 and train_ratio < 1.0, print(f"The train ratio must be in the range from 0.0 to 1.0, but was {train_ratio} instead.")
-  dataset_size = len(dataset)
-  train_size = int(train_ratio * dataset_size)
-  test_size = dataset_size - train_size
-  train_data, test_data = random_split(dataset, [train_size, test_size])
-  print(f"Dataset split in train ratio of {train_ratio}: {dataset_size} samples in total divided in {train_size} training samples and {test_size} test samples")
-
-  # Apply different transforms to each subdataset
-  train_data, test_data = MyDataset(train_data, transform=train_transform), MyDataset(test_data, transform=test_transform)
-
-  # Turn images into data loaders
-  train_dataloader = DataLoader(
-      dataset=train_data,
-      batch_size=batch_size,
-      shuffle=True,
-      num_workers=num_workers,
-      pin_memory=True,
-  )
-  test_dataloader = DataLoader(
-      dataset=test_data,
-      batch_size=batch_size,
-      shuffle=False, # No need to shuffle test data
-      num_workers=num_workers,
-      pin_memory=True
-  )
-
-  return train_dataloader, test_dataloader, class_names
-
-def create_dataloaders_from_directory(
-    train_dir: str,
-    test_dir: str,
-    train_transform: transforms.Compose,
-    test_transform: transforms.Compose,
-    batch_size: int,
-    num_workers: int=NUM_WORKERS
-):
-  """Creates training and testing DataLoaders.
-
-  Takes in a training directory and testing directory path and turns
-  them into PyTorch Datasets and then into PyTorch DataLoaders.
-
-  Args:
-    train_dir: Path to training directory.
-    test_dir: Path to testing directory.
-    train_transform: torchvision transforms to perform on testing data.
-    test_transform: torchvision transforms to perform on testing data.
-    batch_size: Number of samples per batch in each of the DataLoaders.
-    num_workers: An integer for number of workers per DataLoader.
-
-  Returns:
-    A tuple of (train_dataloader, test_dataloader, class_names).
-    Where class_names is a list of the target classes.
-    Example usage:
-      train_dataloader, test_dataloader, class_names = \
-        = create_dataloaders(train_dir=path/to/train_dir,
-                             test_dir=path/to/test_dir,
-                             train_transform=some_transform,
-                             test_transform=some_transform,
-                             batch_size=32,
-                             num_workers=4)
-  """
-  # Use ImageFolder to create datasets
-  train_data = datasets.ImageFolder(train_dir, transform=train_transform)
-  test_data = datasets.ImageFolder(test_dir, transform=test_transform)
-
-  # Get class names
-  class_names = train_data.classes
-
-  # Turn images into data loaders
-  train_dataloader = DataLoader(
-      train_data,
-      batch_size=batch_size,
-      shuffle=True,
-      num_workers=num_workers,
-      pin_memory=True
-  )
-  test_dataloader = DataLoader(
-      test_data,
-      batch_size=batch_size,
-      shuffle=False, # don't need to shuffle test data
-      num_workers=num_workers,
-      pin_memory=True
-  )
-
-  return train_dataloader, test_dataloader, class_names
-
+    num_workers=0: with fewer than 100 small images, worker processes cost more than
+    they save, and a single process keeps runs reproducible.
+    """
+    return DataLoader(FcgDataset(samples, transform), batch_size=batch_size,
+                      shuffle=shuffle, num_workers=0,
+                      generator=torch.Generator().manual_seed(seed))
