@@ -23,7 +23,7 @@ classifies the MEM154 vs LNK16 density plot of NK cells as an image.
 
 | Evaluation | FcgCnn (deployed) | TinyVGG (comparison) |
 |---|---|---|
-| Fixed test split: 18 subjects, held out, evaluated once | **18/18** (95 % CI 81.5–100 %) | not evaluated |
+| Fixed test split: 18 subjects, held out, evaluated once | **18/18** (95 % CI 81.5–100 %) | 18/18 (95 % CI 81.5–100 %) |
 | 5-fold cross-validation × 10 repeats, all 87 subjects | **96.9 %** mean accuracy (range 94.3–98.9 %) | 97.2 % (range 94.3–98.9 %) |
 | Cross-validation, first repeat (each subject predicted once) | 85/87 (95 % CI 91.9–99.7 %) | 84/87 (95 % CI 90.2–99.3 %) |
 
@@ -35,15 +35,41 @@ classifies the MEM154 vs LNK16 density plot of NK cells as an image.
   cross-validated predictions are wrong: 24 confuse VF with VV, and 3 confuse FF with VF.
   None confuses FF with VV, the two genotypes furthest apart in MEM154 binding. Eight
   subjects account for all errors, three of them for most (`results/cv-metrics-fcgcnn-5x10.json`).
-- **The architecture hardly matters.** TinyVGG, with four convolutional layers instead
-  of two, does as well as FcgCnn (97.2 % vs 96.9 %, well within the spread between
-  repeats). FcgCnn stays the deployed model, as chosen before this comparison.
+- **The architecture hardly matters.** TinyVGG does as well as FcgCnn, and both fail on
+  the same few subjects (next section).
 - **The paper's model** (linear discriminant analysis followed by logistic regression,
   10-fold cross-validation on 91 baseline samples) reached 94 %. The numbers are close, but
   not directly comparable: different samples (here, the best time point per subject rather
   than baseline) and a different validation scheme.
 
 All numbers come from the scripts in this repository and are saved in `results/`.
+
+## FcgCnn vs TinyVGG
+
+Two small CNNs, trained the same way (step 4) and cross-validated on identical folds:
+
+| | FcgCnn | TinyVGG |
+|---|---|---|
+| Layout | 2 × (conv 3 × 3 → max-pool), dense 128 → 3 | 2 × (conv → conv → max-pool) → 3 |
+| Filters per layer | 10 | 32 |
+| Parameters | 252,585 (99 % in the dense layer) | 44,867 |
+| Training time, 69 images × 30 epochs, laptop CPU | ~8 s | ~12 s |
+| Test split (18 subjects) | 18/18 | 18/18 |
+| Lowest probability given to the true genotype on the test split | 0.85 | 0.70 |
+| Cross-validation, mean (range) over 10 repeats | 96.9 % (94.3–98.9 %) | 97.2 % (94.3–98.9 %) |
+| Cross-validation, recall FF / VF / VV | 99.4 / 95.7 / 94.1 % | 99.1 / 95.1 / 97.6 % |
+| Wrong predictions, all repeats | 27 of 870 | 24 of 870 |
+
+- **No measurable difference.** On the same folds, 12 predictions are right only for
+  FcgCnn and 15 only for TinyVGG; an exact test on these discordant pairs gives p = 0.7
+  (indicative only, as the repeats reuse the same subjects).
+- **The same subjects are hard for both.** For each model, three subjects cause two
+  thirds or more of its errors, and two of those three are the same for both. Five of the
+  eight subjects FcgCnn ever gets wrong are also among TinyVGG's. The difficulty lies in a
+  few borderline plots, not in the architecture.
+- **Both confuse only neighbouring genotypes.** Neither model ever mistakes FF for VV.
+- **FcgCnn stays deployed.** It was chosen before this comparison, and the comparison
+  gives no reason to switch. TinyVGG would do the same job with a sixth of the parameters.
 
 ## Repository layout
 
@@ -146,6 +172,7 @@ plots. VF and VV look most alike, and that is where the model's few errors fall.
 
 ```bash
 python -m modules.train                      # FcgCnn, about 10 s on a laptop CPU
+python -m modules.train --model tinyvgg      # the comparison model
 ```
 
 FcgCnn has two blocks of 3 × 3 convolution (10 filters), ReLU and 2 × 2 max pooling, then a
@@ -199,18 +226,26 @@ hf upload stefankolling/flowfcg space . --repo-type space \
 
 ## Where the deployed model comes from
 
-The Space serves weights trained in Colab in September 2025, with the code that became
-`modules/` and the settings of step 4, on the 69 training subjects. That run left no
-complete record, so two checks were made in December 2026:
+The Space serves exactly the weights that `python -m modules.train` produces with the
+defaults of step 4 (seed 42, CPU). On the same platform and package versions (here macOS
+on Apple silicon, with `requirements.txt`), retraining reproduces them bit for bit:
 
-- **Was the test split really held out?** The deployed model's loss on the 18 test
-  images is about 180 times its loss on the 69 training images, and its four least
-  confident predictions are all test images (1 in 700 by chance if the test images had
-  been trained on). This fits a model that never saw them.
-- **Can the result be reproduced?** Retraining with `python -m modules.train` gives
-  18/18 as well; its least confident test prediction still has a probability of 0.85 on the same test split.
+```bash
+python -m modules.train
+python -c "import torch; a = torch.load('models/model-fcgcnn.pth'); b = torch.load('space/model-fcgcnn.pth'); print(all(torch.equal(a[k], b[k]) for k in a))"
+```
 
-One caveat: the image size of 64 px was chosen in earlier Keras experiments that
+On other hardware the last digits can differ, while the predictions should not.
+
+Until December 2026 the Space served the first version, trained in Colab in September
+2025 with the code that became `modules/`, the same settings and the same 69 training
+subjects. That run left no complete record, so before replacing it we checked that its
+test split had really been held out. Its loss on the 18 test images was about 180 times
+its loss on the 69 training images, and its four least confident predictions were all
+test images (1 in 700 by chance if the test images had been trained on). This fits a
+model that never saw them. It also classified all 18 test subjects correctly.
+
+One caveat applies to both versions: the image size of 64 px was chosen in earlier Keras experiments that
 reported accuracy on the test split while training. All four sizes tried (48, 64, 96 and
 128 px) reached 100 % there. 64 px was taken as the smallest size that converged about as
 fast as any (7.6 epochs on average, against 7.5 for 96 px), so the test split had little
@@ -220,7 +255,7 @@ in advance, is free of this caveat.
 ## Limitations
 
 - **Small and from one laboratory.** 87 subjects (39 healthy donors, 48 patients),
-  measured with one panel on one cytometer. The model has not been tested on data from
+  measured with one panel on one cytometer (see `data/README.md` for who is included). The model has not been tested on data from
   other sites, instruments or staining protocols.
 - **Export-dependent.** The model sees an image, not the cytometry data. Other axis
   ranges, colour scales, gates or resolutions change the image, and predictions on such

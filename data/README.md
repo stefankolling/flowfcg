@@ -18,7 +18,10 @@ The measurements are those of the publication
 which describes the assay in full. In short:
 
 - **Subjects:** healthy blood donors and patients with colorectal cancer treated in the
-  phase II trial FIRE-6 (EudraCT 2018-002010-12).
+  phase II trial FIRE-6 (EudraCT 2018-002010-12). The dataset includes every patient with
+  both a density plot and a PCR reference genotype: 48. Two further patients have plots
+  but no reference genotype and are left out. For other trial patients, no blood samples
+  ever reached the laboratory: they were lost in the post or never shipped.
 - **Staining:** NK cells (CD3⁻CD14⁻CD56⁺) stained with two anti-CD16 clones. MEM154
   binds the 158V variant strongly and barely binds 158F. LNK16 binds both. Their ratio
   separates the three genotypes.

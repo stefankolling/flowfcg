@@ -52,6 +52,14 @@
   - says "genotypes", where it said "phenotypes";
   - links to this repository.
 - The examples carry the dataset's pseudonyms.
+- The Space serves the weights of `python -m modules.train` (seed 42), which the
+  repository reproduces bit for bit; before, it served weights from a Colab run. Both
+  classify all 18 test subjects correctly.
+
+**Evaluation**
+
+- Both models, FcgCnn and the comparison model TinyVGG, are evaluated once on the test
+  split and by repeated cross-validation on identical folds (README, "FcgCnn vs TinyVGG").
 
 **Repository**
 
