@@ -8,3 +8,4 @@ scipy==1.18.1
 scikit-learn==1.10.0
 pypdf==7.4.2            # step 1 (preprocess.py) only
 pytest==9.2.0           # tests only
+matplotlib==3.11.2       # docs/build.py only (the README figure)

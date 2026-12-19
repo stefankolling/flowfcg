@@ -60,3 +60,11 @@ The `TinyVGG` architecture comes from CNN Explainer: Z. J. Wang, R. Turko, O. Sh
 H. Park, N. Das, F. Hohman, M. Kahng and D. H. Chau, "CNN Explainer: Learning
 Convolutional Neural Networks with Interactive Visualization", IEEE Transactions on
 Visualization and Computer Graphics, 2020 (https://poloclub.github.io/cnn-explainer/).
+The explainer page in `docs/` takes CNN Explainer's idea of showing every activation and
+the arithmetic behind it. Its code and design are new; none of CNN Explainer's code,
+graphics or text is used.
+
+## IBM Plex
+
+The explainer page loads the IBM Plex Sans and IBM Plex Mono typefaces from Google Fonts
+(SIL Open Font License 1.1). They are not part of this repository.

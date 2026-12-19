@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12: CNN explainer
+
+- `docs/` holds a page in the spirit of CNN Explainer that runs the deployed model in the
+  browser, in plain JavaScript (`docs/nn.js`): every feature map, the arithmetic of each
+  convolution, ReLU, max-pool, dense and softmax step, occlusion maps, a rotation probe and
+  uploads. It matches PyTorch to within 10⁻⁶ on the test plots and resizes images exactly
+  as Pillow does; `tests/test_explainer.py` checks both.
+- The README shows four typical plots per genotype and a section on how the model decides.
+
 ## 2026-12: quality pass
 
 **Data**

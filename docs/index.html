@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FlowFcg CNN explainer</title>
+<meta name="claude:search" content="An interactive explainer of a small convolutional neural network that classifies flow-cytometry density plots by genotype. Pick a plot or upload one, see every feature map, click a map to see the arithmetic behind it, see occlusion maps of what the model relies on, and tilt the plot to watch the prediction change. Similar to CNN Explainer; white page with blue-red activation maps.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="band top">
+  <div class="wrap">
+    <h1>FlowFcg CNN explainer</h1>
+    <p class="lead">A small convolutional neural network reads a flow-cytometry density plot of
+      NK cells and calls the FcγRIIIa-158 genotype: FF (Phe/Phe), VF (Val/Phe) or VV (Val/Val).
+      This page runs the trained model in your browser and shows every number it computes.
+      Pick a plot, then click any map to see how it was made.</p>
+    <p class="links">
+      <a href="https://github.com/stefankolling/flowfcg">Code and data on GitHub</a>
+      <a href="https://huggingface.co/spaces/stefankolling/flowfcg">The model on Hugging Face</a>
+      <a href="https://doi.org/10.3390/cells14010032">The paper (Cells, 2025)</a>
+    </p>
+  </div>
+</header>
+
+<section class="band picker" aria-label="Choose a plot">
+  <div class="wrap">
+    <div class="pick-head">
+      <h2>Test plots</h2>
+      <p class="note">The 18 subjects held out from training, under pseudonyms. The model saw none of them.</p>
+    </div>
+    <div id="thumbs" class="thumbs"></div>
+    <div class="upload">
+      <label class="button" for="file">Upload your own plot</label>
+      <input id="file" type="file" accept="image/png,image/jpeg">
+      <span class="note">PNG or JPEG, exported as in step 1 of the walkthrough. It stays on your computer.</span>
+    </div>
+  </div>
+</section>
+
+<main class="band net-band">
+  <div class="wrap">
+    <div class="status">
+      <p id="subject" class="subject">Loading the model…</p>
+      <p id="verdict" class="verdict"></p>
+    </div>
+    <div class="scroll net-scroll">
+      <div id="net" class="net">
+        <svg id="wires" class="wires" aria-hidden="true"></svg>
+      </div>
+    </div>
+    <p class="note keyline"><span class="key"><i class="neg"></i>negative</span><span class="key"><i class="mid"></i>zero</span><span class="key"><i class="pos"></i>positive</span>
+      Each map shares one colour scale with the other maps of its layer. Click a map, the dense layer or the output.</p>
+
+    <section id="detail" class="detail" aria-live="polite"></section>
+  </div>
+</main>
+
+<section class="band occ-band">
+  <div class="wrap">
+    <h2>The model looks at the bright CD16 end of the population</h2>
+    <p class="text">Occlusion blanks out one 8 × 8 patch of the plot at a time, as if no cells
+      were there, and measures how far each genotype's log-odds fall. For every one of the 18 test
+      plots, the patch that changes the model most lies on the right, where LNK16 binds most, and
+      it sits lowest in FF plots, higher in VF plots and highest in VV plots. The model reads how
+      high MEM154 binding reaches on the cells with the most CD16.</p>
+    <div id="occ" class="cams"></div>
+    <p id="occ-note" class="note"></p>
+    <p class="note">Why not Grad-CAM, the usual heat map? It shows only evidence that is there,
+      and this model calls VF where the evidence for FF and for VV is missing: for every VF test
+      plot, Grad-CAM comes out empty.</p>
+  </div>
+</section>
+
+<section class="band tilt-band">
+  <div class="wrap">
+    <h2>The model reads the slope of the population</h2>
+    <p class="text">MEM154 (y axis) binds the 158V variant strongly and barely binds 158F; LNK16
+      (x axis) binds both. So in FF plots the NK population lies flat, and with each V allele it
+      tilts upwards. Rotate the plot and watch the prediction follow the slope. A rotated plot is
+      not a measurement: this probes what the model has learned.</p>
+    <div class="tilt">
+      <div class="tilt-live">
+        <canvas id="tilt-img" width="64" height="64" class="pix big"></canvas>
+        <label for="tilt" class="tilt-label">Rotation <output id="tilt-out">0°</output></label>
+        <input id="tilt" type="range" min="-30" max="30" step="1" value="0">
+        <div class="tilt-ends note"><span>flatter</span><span>steeper</span></div>
+        <div id="tilt-bars" class="bars"></div>
+      </div>
+      <div class="tilt-all">
+        <p id="tilt-summary" class="tilt-summary">Running all 18 test plots at 13 angles…</p>
+        <div class="scroll"><table id="tilt-table" class="grid-table"></table></div>
+        <p class="note">Each cell is the model's call for one test plot (row) rotated by one angle
+          (column); 0° is the plot as measured. Computed in your browser.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band about">
+  <div class="wrap cols">
+    <div>
+      <h2>What the plots show</h2>
+      <p>Each image is a FlowJo density plot of NK cells (CD3⁻CD14⁻CD56⁺) from peripheral
+        blood, stained with two anti-CD16 clones: MEM154, which binds FcγRIIIa-158V strongly
+        and 158F barely, on the y axis, and LNK16, which binds both, on the x axis. Colour is
+        cell density, from blue (few) to red (many). The reference genotype comes from PCR with
+        high-resolution melting. Healthy donors and patients of the FIRE-6 trial were measured
+        on one cytometer with one panel.</p>
+      <h2>How the model was trained</h2>
+      <p>FcgCnn was trained on 69 subjects for 30 epochs (Adam, learning rate 0.001, batches
+        of 3, cross-entropy loss) on 64 × 64 pixel versions of the plots. On the 18 held-out
+        test subjects it is right 18 times out of 18 (95 % CI 81.5 to 100 %). In 5-fold
+        cross-validation over all 87 subjects, repeated 10 times, it averages 96.9 %.</p>
+      <p class="note">Research use only. Not a diagnostic device.</p>
+    </div>
+    <div>
+      <h2>Where the weights are</h2>
+      <div id="params" class="params"></div>
+      <h2>Limits of this page</h2>
+      <ul>
+        <li>An uploaded plot gives a meaningful answer only if it was gated, scaled and exported
+          like the training plots.</li>
+        <li>Browsers decode JPEGs slightly differently from Pillow, so for an upload the last
+          digits can differ from the Hugging Face app. For the test plots the page uses
+          Pillow's own pixels, and its probabilities match PyTorch's to within 10⁻⁶.</li>
+        <li>Occlusion and the rotation probe describe this model, not the biology.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<footer class="band foot">
+  <div class="wrap">
+    <p>The idea of showing every activation, and the arithmetic behind it, comes from
+      <a href="https://poloclub.github.io/cnn-explainer/">CNN Explainer</a> (Wang et al., IEEE
+      TVCG, 2020); none of its code or design is used here. Occlusion: Zeiler and Fergus, ECCV 2014; Grad-CAM: Selvaraju et al., ICCV 2017. Model and data: Schiele, Kolling et al., <a href="https://doi.org/10.3390/cells14010032">Cells
+      2025;14(1):32</a>. Training code adapted from Daniel Bourke's PyTorch course (Zero to
+      Mastery, MIT licence); the architecture follows Deep Learning A–Z by Kirill Eremenko and
+      Hadelin de Ponteves. Page code: MIT licence, in <a href="https://github.com/stefankolling/flowfcg/tree/main/docs">docs/</a>.</p>
+  </div>
+</footer>
+
+<div id="tip" class="tip" role="tooltip" hidden></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
