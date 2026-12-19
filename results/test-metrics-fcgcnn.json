@@ -1,0 +1,48 @@
+{
+  "n": 18,
+  "correct": 18,
+  "accuracy": 1.0,
+  "accuracy_95ci": [
+    0.8147,
+    1.0
+  ],
+  "balanced_accuracy": 1.0,
+  "recall": {
+    "FF": 1.0,
+    "VF": 1.0,
+    "VV": 1.0
+  },
+  "confusion_matrix": {
+    "rows_true_cols_pred": [
+      "FF",
+      "VF",
+      "VV"
+    ],
+    "counts": [
+      [
+        7,
+        0,
+        0
+      ],
+      [
+        0,
+        7,
+        0
+      ],
+      [
+        0,
+        0,
+        4
+      ]
+    ]
+  },
+  "settings": {
+    "model": "fcgcnn",
+    "hidden_units": null,
+    "epochs": 30,
+    "batch_size": 3,
+    "learning_rate": 0.001,
+    "seed": 42,
+    "device": "cpu"
+  }
+}

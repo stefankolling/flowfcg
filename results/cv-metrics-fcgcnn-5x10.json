@@ -1,0 +1,116 @@
+{
+  "first_repeat": {
+    "n": 87,
+    "correct": 85,
+    "accuracy": 0.9770114942528736,
+    "accuracy_95ci": [
+      0.9194,
+      0.9972
+    ],
+    "balanced_accuracy": 0.980952380952381,
+    "recall": {
+      "FF": 1.0,
+      "VF": 0.9428571428571428,
+      "VV": 1.0
+    },
+    "confusion_matrix": {
+      "rows_true_cols_pred": [
+        "FF",
+        "VF",
+        "VV"
+      ],
+      "counts": [
+        [
+          35,
+          0,
+          0
+        ],
+        [
+          0,
+          33,
+          2
+        ],
+        [
+          0,
+          0,
+          17
+        ]
+      ]
+    }
+  },
+  "accuracy_per_repeat": [
+    0.977,
+    0.9425,
+    0.977,
+    0.977,
+    0.9885,
+    0.9655,
+    0.977,
+    0.977,
+    0.9655,
+    0.9425
+  ],
+  "accuracy_mean": 0.9689655172413794,
+  "accuracy_min": 0.9425287356321839,
+  "accuracy_max": 0.9885057471264368,
+  "all_repeats_pooled": {
+    "n": 870,
+    "correct": 843,
+    "accuracy": 0.9689655172413794,
+    "balanced_accuracy": 0.9642016806722689,
+    "recall": {
+      "FF": 0.9942857142857143,
+      "VF": 0.9571428571428572,
+      "VV": 0.9411764705882353
+    },
+    "confusion_matrix": {
+      "rows_true_cols_pred": [
+        "FF",
+        "VF",
+        "VV"
+      ],
+      "counts": [
+        [
+          348,
+          2,
+          0
+        ],
+        [
+          1,
+          335,
+          14
+        ],
+        [
+          0,
+          10,
+          160
+        ]
+      ]
+    }
+  },
+  "accuracy_by_group": {
+    "H": 0.982051282051282,
+    "P": 0.9583333333333334
+  },
+  "subjects_ever_misclassified": {
+    "H653": 1,
+    "H727": 4,
+    "H995": 2,
+    "P270": 5,
+    "P396": 1,
+    "P428": 8,
+    "P673": 1,
+    "P715": 5
+  },
+  "settings": {
+    "model": "fcgcnn",
+    "hidden_units": null,
+    "folds": 5,
+    "repeats": 10,
+    "epochs": 30,
+    "batch_size": 3,
+    "learning_rate": 0.001,
+    "seed": 0,
+    "device": "cpu"
+  }
+}
