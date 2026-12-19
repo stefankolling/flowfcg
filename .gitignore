@@ -1,0 +1,20 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.gradio/
+.DS_Store
+
+# Generated locally
+# - the extracted archive (data_setup.extract_archive)
+data/fcg-ff-vf-vv/
+# - weights written by train.py; the deployed weights live in space/
+models/
+
+# Never commit: these carry trial sample codes
+# - images written by preprocess.py
+raw/
+# - pseudonym keys written by build_dataset.py, and the reference genotype table
+*key*.csv
+fcg.csv
