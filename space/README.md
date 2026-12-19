@@ -19,4 +19,7 @@ cells (FF, VF or VV) from one flow cytometry density plot (MEM154 vs LNK16 bindi
 Code, data, evaluation and a step-by-step walkthrough:
 https://github.com/stefankolling/flowfcg
 
+See inside the model, layer by layer, in your browser:
+https://stefankolling.github.io/flowfcg/
+
 For research use only; not a diagnostic test.

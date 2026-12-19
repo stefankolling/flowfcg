@@ -8,6 +8,7 @@
   uploads. It matches PyTorch to within 10⁻⁶ on the test plots and resizes images exactly
   as Pillow does; `tests/test_explainer.py` checks both.
 - The README shows four typical plots per genotype and a section on how the model decides.
+- The explainer is served by GitHub Pages, and the Space links to it.
 
 ## 2026-12: quality pass
 

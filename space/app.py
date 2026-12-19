@@ -63,7 +63,8 @@ article = (
     "(95% CI 81–100%). In repeated 5-fold cross-validation over all 87 subjects, the same "
     "architecture and training reached 97% mean accuracy. The examples below are the 18 "
     "test samples, under pseudonyms. "
-    "Code, data and a step-by-step walkthrough: https://github.com/stefankolling/flowfcg"
+    "Code, data and a step-by-step walkthrough: https://github.com/stefankolling/flowfcg. "
+    "See inside the model, layer by layer, in your browser: https://stefankolling.github.io/flowfcg/"
 )
 
 examples = [[str(p)] for p in sorted((HERE / "examples").glob("*.jpg"))]
